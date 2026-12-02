@@ -9,7 +9,7 @@ require_relative "png_conform/version"
 
 # Configure lutaml-model for YAML/JSON serialization
 Lutaml::Model::Config.configure do |config|
-  config.yaml_adapter_type = :standard_yaml
+  config.yaml_adapter_type = :yeptris
   config.json_adapter_type = :standard_json
 end
 
