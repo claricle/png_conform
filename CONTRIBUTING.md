@@ -148,6 +148,44 @@ bundle exec rspec spec/path/to/spec_file.rb
 COVERAGE=true bundle exec rake spec
 ```
 
+### Seeded Chunk-Walk Fuzzing
+
+The default RSpec run includes `spec/fuzz/chunk_walk_fuzz_spec.rb`. It walks
+PNG, APNG, MNG and JNG mutants through both readers, checks that validation
+returns a `FileAnalysis`, and checks every finding against the catalog.
+PNG, MNG and JNG start from committed fixtures; APNG wraps the PNG fixture
+as two identical frames with animation control and frame-data chunks.
+
+The fixed corpus cuts each small fixture at every byte offset, including
+inside its signature. It also flips CRC bytes and chunk-type bits, replaces
+lengths with 0, 2^31-1, 2^31, 0xFFFFFFFF and file size minus/plus one, and
+duplicates and reorders chunks. Seeds 29 and 46 each add 32 random mutations,
+cycling across the four formats. Mutants always start from the original bytes.
+
+```bash
+# Default fixed corpus and seeds
+bundle exec rspec spec/fuzz/chunk_walk_fuzz_spec.rb
+
+# Longer run: 5000 random mutations per seed, each under both readers
+FUZZ_ITERATIONS=5000 bundle exec rspec spec/fuzz/chunk_walk_fuzz_spec.rb
+
+# Replay a failure using the seed and iteration count in its example name
+FUZZ_SEED=29 FUZZ_ITERATIONS=5000 bundle exec rspec spec/fuzz/chunk_walk_fuzz_spec.rb
+```
+
+Every validation must use less than **4 MiB + 256 times the mutant's byte
+size** of extra Ruby-managed memory. The spec takes the larger increase of
+`ObjectSpace.memsize_of_all` and `GC.stat(:malloc_increase_bytes)`, with GC
+paused during validation and restored even on failure. This includes
+uncollected temporary Ruby objects; it does not measure native-library peak
+RSS. The catalog is loaded outside the measurement; model allocation is included.
+The fixed allowance covers model and diagnostic overhead for tiny inputs;
+the size term allows bounded copying without trusting hostile length fields.
+A calibration example verifies that an allocation above the budget is detected.
+
+Keep discovered crashes as small fixed regression examples and report them
+for a production fix. Do not rescue a parser crash into a passing fuzz result.
+
 ### Diagnostics Goldens
 
 Every fixture under `spec/fixtures` has one structured diagnostics golden
