@@ -25,6 +25,40 @@ module PngConform
 
       module_function
 
+      def seekable?(io)
+        return false unless io.respond_to?(:pos) && io.respond_to?(:seek)
+
+        io.seek(io.pos)
+        true
+      rescue Errno::ESPIPE
+        false
+      end
+
+      # Peek at the header without consuming it.
+      def peek_header(io)
+        pos = io.pos
+        header = read_bytes(io, HEADER_BYTES)
+        io.seek(pos)
+        header
+      end
+
+      # Return the declared length without moving the IO.
+      def peek_length(io)
+        return unless seekable?(io)
+
+        header = peek_header(io)
+        header.unpack1("N") if header.bytesize == HEADER_BYTES
+      end
+
+      # Check the chunk whose length field is at the IO's position.
+      def check(io, chunk_index)
+        length = peek_length(io)
+        return unless length
+
+        violation(length, offset: io.pos, chunk_index: chunk_index,
+                          total: size_of(io))
+      end
+
       # Read a complete frame without seeking or allocating the declared length.
       # Only the bounded header is read before enforcing the format limit.
       # @return [Array(String, Violation)] frame bytes and any framing error

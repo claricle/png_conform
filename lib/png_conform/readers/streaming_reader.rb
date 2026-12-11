@@ -84,13 +84,15 @@ module PngConform
       def read_chunk
         return nil if @framing_error
 
-        source_offset = 8 + @total_bytes_read
-        bytes, @framing_error = ChunkFraming.read_frame(
-          @io, offset: source_offset, chunk_index: @chunks_read
-        )
-        return nil unless bytes
+        if ChunkFraming.seekable?(@io)
+          source_offset = @io.pos
+          chunk = read_seekable_chunk(source_offset)
+        else
+          source_offset = 8 + @total_bytes_read
+          chunk = read_nonseekable_chunk(source_offset)
+        end
+        return nil unless chunk
 
-        chunk = BinData::ChunkStructure.read(StringIO.new(bytes))
         chunk.source_offset = source_offset
 
         # Track total bytes read (8 byte header + data + 4 byte CRC)
@@ -104,6 +106,32 @@ module PngConform
         @chunks_read += 1
         chunk
       end
+
+      def read_seekable_chunk(offset)
+        header = ChunkFraming.peek_header(@io)
+        return if header.empty?
+
+        @framing_error = if header.bytesize < ChunkFraming::HEADER_BYTES
+                           ChunkFraming.truncated(offset, @chunks_read)
+                         else
+                           ChunkFraming.violation(
+                             header.unpack1("N"), offset: offset, chunk_index: @chunks_read,
+                                                  total: ChunkFraming.size_of(@io)
+                           )
+                         end
+        BinData::ChunkStructure.read(@io) unless @framing_error
+      rescue EOFError
+        nil
+      end
+      private :read_seekable_chunk
+
+      def read_nonseekable_chunk(offset)
+        bytes, @framing_error = ChunkFraming.read_frame(
+          @io, offset: offset, chunk_index: @chunks_read
+        )
+        BinData::ChunkStructure.read(StringIO.new(bytes)) if bytes
+      end
+      private :read_nonseekable_chunk
 
       # Iterate over all chunks in the file
       #

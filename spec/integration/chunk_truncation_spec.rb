@@ -36,6 +36,16 @@ RSpec.describe "Chunk truncation" do
     analysis.errors.select { |error| error.requirement_id.start_with?("all.chunk.") }
   end
 
+  it "preserves absolute chunk offsets on seekable streams" do
+    leading_bytes = "prefix"
+    io = StringIO.new(leading_bytes + prefix + chunk("IEND"))
+    io.seek(leading_bytes.bytesize)
+    reader = PngConform::Readers::StreamingReader.new(io)
+    reader.read_signature
+
+    expect(reader.read_chunk.abs_offset).to eq(leading_bytes.bytesize + signature.bytesize)
+  end
+
   sources = %i[stringio pipe]
   [PngConform::Readers::StreamingReader,
    PngConform::Readers::FullLoadReader].each do |reader_class|
