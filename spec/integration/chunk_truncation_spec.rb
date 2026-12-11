@@ -54,6 +54,17 @@ RSpec.describe "Chunk truncation" do
 
     sources.each do |source|
       context "with #{reader_class} on #{source}" do
+        (1..7).each do |count|
+          it "ignores #{count} trailing bytes after a complete IEND" do
+            analysis, reader = analyze(reader_class,
+                                       prefix + chunk("IEND") + ("x" * count), source)
+
+            expect(analysis.errors).to be_empty
+            expect(reader.framing_error).to be_nil
+            expect(analysis.chunks.map(&:type)).to eq(%w[IHDR IDAT IEND])
+          end
+        end
+
         (1..11).each do |count|
           it "reports exactly one framing error #{count} bytes into IEND" do
             analysis, reader = analyze(reader_class,

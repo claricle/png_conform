@@ -147,6 +147,8 @@ module PngConform
       # @return [StringIO] the well-framed prefix
       def bounded_source
         bytes = ChunkFraming.read_bytes(@io, 8)
+        terminator = (FormatDispatch.detect(bytes) || FormatDispatch::PNG).terminator
+        last_type = nil
         index = 0
         loop do
           frame, @framing_error = ChunkFraming.read_frame(
@@ -155,7 +157,13 @@ module PngConform
           break unless frame
 
           bytes << frame
+          last_type = frame.byteslice(4, 4)
           index += 1
+        end
+        # A short tail after the outer terminator is junk, not a chunk header.
+        # Keep reading complete trailing chunks for the existing ordering checks.
+        if last_type == terminator && @framing_error&.rule == :truncated_header
+          @framing_error = nil
         end
         StringIO.new(bytes)
       end
