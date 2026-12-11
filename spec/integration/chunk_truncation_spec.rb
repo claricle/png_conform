@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "stringio"
+require "zlib"
 
 RSpec.describe "Chunk truncation" do
   let(:signature) { PngConform::Readers::StreamingReader::PNG_SIGNATURE }
