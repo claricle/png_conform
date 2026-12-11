@@ -4,6 +4,7 @@ require_relative "../models/validation_result"
 require_relative "../models/file_analysis"
 require_relative "../models/image_info"
 require_relative "../models/compression_info"
+require_relative "bounded_inflate"
 
 module PngConform
   module Services
@@ -208,22 +209,55 @@ module PngConform
 
         # Try to decompress to get original size
         begin
-          require "zlib"
+          limit = idat_output_limit(chunks)
+          return 0.0 unless limit
 
           # Use cached IDAT data from initial read (streaming optimization)
           compressed_data = @idat_data_cache || ""
 
-          decompressed = Zlib::Inflate.inflate(compressed_data)
-          original_size = decompressed.bytesize
+          # Count output without retaining the raster.
+          original_size = BoundedInflate.inflate(compressed_data, limit: limit) { |_part| nil }
 
           return 0.0 if original_size.zero?
 
           # Calculate percentage: (compressed/original - 1) * 100
           # Negative means compression, positive means expansion
           (((compressed_size.to_f / original_size) - 1) * 100).round(1)
+        rescue BoundedInflate::LimitExceeded => e
+          @context.add_diagnostic("png.zlib.output-limit", e.message,
+                                  chunk_type: "IDAT", offset: idat_chunks.first.offset)
+          0.0
         rescue StandardError
           # If decompression fails, we can't calculate ratio
           0.0
+        end
+      end
+
+      # Filter byte plus packed pixel bytes for each nonempty scanline/pass.
+      # Invalid or missing IHDR cannot provide a safe bound: skip inflation.
+      def idat_output_limit(chunks)
+        data = chunks.find { |chunk| chunk.type == "IHDR" }&.data
+        return unless data && data.bytesize == 13
+
+        width, height, depth, color, compression, filter, interlace = data.unpack("NNC5")
+        depths = { 0 => [1, 2, 4, 8, 16], 2 => [8, 16], 3 => [1, 2, 4, 8],
+                   4 => [8, 16], 6 => [8, 16] }
+        return unless width.positive? && height.positive? && depths[color]&.include?(depth)
+        return unless compression.zero? && filter.zero? && [0, 1].include?(interlace)
+
+        bits = depth * { 0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4 }.fetch(color)
+        passes = if interlace.zero?
+                   [[0, 0, 1, 1]]
+                 else
+                   [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8],
+                    [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
+                 end
+        passes.sum do |x, y, dx, dy|
+          columns = (width - x + dx - 1) / dx
+          rows = (height - y + dy - 1) / dy
+          next 0 unless columns.positive? && rows.positive?
+
+          rows * (1 + ((columns * bits + 7) / 8))
         end
       end
 

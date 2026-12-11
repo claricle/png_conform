@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../base_validator"
-require "zlib"
+require_relative "../../services/bounded_inflate"
 
 module PngConform
   module Validators
@@ -174,7 +174,7 @@ module PngConform
 
           # Try to decompress
           begin
-            decompressed = Zlib::Inflate.inflate(compressed_data)
+            decompressed = @decompressed = Services::BoundedInflate.inflate(compressed_data)
 
             # Check minimum ICC profile size (128 bytes header)
             if decompressed.length < 128
@@ -191,6 +191,9 @@ module PngConform
                                                           "(expected 'acsp', got '#{signature}')")
               end
             end
+          rescue Services::BoundedInflate::LimitExceeded => e
+            add_error("png.zlib.output-limit", e.message)
+            return false
           rescue Zlib::Error => e
             add_error("png.iCCP.decompress", "iCCP decompression failed: #{e.message}")
             return false
@@ -217,7 +220,7 @@ module PngConform
           compressed_data = data[(null_pos + 2)..] || ""
 
           # Decompress profile
-          decompressed = Zlib::Inflate.inflate(compressed_data)
+          decompressed = @decompressed
 
           # Store in context
           context.store(:has_icc_profile, true)
