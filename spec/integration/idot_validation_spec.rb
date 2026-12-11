@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "png_conform/reporters/summary_reporter"
 
 RSpec.describe "iDOT Chunk Validation Integration" do
   let(:fixture_dir) { File.join(__dir__, "../fixtures/idot") }
@@ -111,6 +112,21 @@ RSpec.describe "iDOT Chunk Validation Integration" do
   end
 
   describe "iDOT report generation" do
+    [["name-screenshot.png", 3493, -92.0],
+     ["iphone-180x181-screenshot.png", 31_921, -76.8]].each do |filename, size, ratio|
+      it "preserves the compression ratio in the summary for #{filename}" do
+        file_path = File.join(fixture_dir, filename)
+        result = PngConform::Services::ValidationService.validate_file(file_path)
+        output = StringIO.new
+        reporter = PngConform::Reporters::SummaryReporter.new(output, colorize: false)
+        reporter.report(result)
+
+        expect(result).to be_valid
+        expect(output.string).to include("OK: #{file_path}, (PNG, #{size} bytes, 9 chunks,")
+        expect(output.string).to end_with("#{ratio}%)\n")
+      end
+    end
+
     it "generates proper summary report for iDOT chunk" do
       file_path = File.join(fixture_dir, "white-10x10-screenshot.png")
 

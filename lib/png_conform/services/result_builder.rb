@@ -194,7 +194,7 @@ module PngConform
         first_idat = chunks.find { |chunk| chunk.type == "IDAT" }
         return 0.0 unless first_idat && @idat_data_cache && !@idat_data_cache.empty?
 
-        limit = idat_output_limit(chunks)
+        limit = idat_output_limit
         return 0.0 unless limit
 
         # Count output without retaining the raster.
@@ -213,8 +213,10 @@ module PngConform
 
       # Filter byte plus packed pixel bytes for each nonempty scanline/pass.
       # Invalid or missing IHDR cannot provide a safe bound: skip inflation.
-      def idat_output_limit(chunks)
-        data = chunks.find { |chunk| chunk.type == "IHDR" }&.data
+      def idat_output_limit
+        # Read the original bytes: Models::Chunk's string attribute can
+        # transcode binary IHDR data and lose bytes in the dimensions.
+        data = @chunks.find { |chunk| chunk.chunk_type.to_s == "IHDR" }&.data&.to_s
         return unless data && data.bytesize == 13
 
         width, height, depth, color, compression, filter, interlace = data.unpack("NNC5")
