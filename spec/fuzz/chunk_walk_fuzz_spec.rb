@@ -76,10 +76,33 @@ RSpec.describe "Bounded chunk walking" do
     expect(first.bytes).to eq(original)
   end
 
+  (0...8).each do |length|
+    it "reports the same invalid signature under both readers at #{length} bytes" do
+      signature = PngConform::Readers::StreamingReader::PNG_SIGNATURE
+      bytes = signature.byteslice(0, length)
+      full = analyze(PngConform::Readers::FullLoadReader, bytes)
+      stream = analyze(PngConform::Readers::StreamingReader, bytes)
+
+      expect(full).to be_a(PngConform::Models::FileAnalysis)
+      expect(full).not_to be_valid
+      expect(full.errors.map(&:requirement_id)).to eq(["all.signature.unknown"])
+      expect(full.to_h).to eq(stream.to_h)
+    end
+  end
+
+  it "reports the same result for the original failure (FUZZ_SEED=46 FUZZ_ITERATIONS=31)" do
+    bytes = PngConform::Spec::ChunkMutator.fixture(:mng)
+    generator = PngConform::Spec::ChunkMutator.new(bytes, seed: 46)
+    mutant = Array.new(8) { generator.random_mutation }.last
+    full = analyze(PngConform::Readers::FullLoadReader, mutant.bytes)
+    stream = analyze(PngConform::Readers::StreamingReader, mutant.bytes)
+
+    expect(mutant.label).to eq("truncate at 2")
+    expect(full.to_h).to eq(stream.to_h)
+  end
+
   readers.each do |reader_class|
     context reader_class.to_s do
-      # Minimal fixed reproducer: FullLoadReader currently raises EOFError
-      # before the orchestrator can report an invalid/truncated signature.
       it "returns FileAnalysis for an empty file (signature truncation regression)" do
         expect_bounded_analysis(reader_class, "".b)
       end

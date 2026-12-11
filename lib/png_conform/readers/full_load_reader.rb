@@ -54,7 +54,11 @@ module PngConform
       def read
         return @png if @png
 
-        source = ChunkFraming.seekable?(@io) ? bounded_source : bounded_nonseekable_source
+        source = if ChunkFraming.seekable?(@io)
+                   bounded_source { |signature| return short_signature_result(signature) }
+                 else
+                   bounded_nonseekable_source { |signature| return short_signature_result(signature) }
+                 end
         @png = BinData::PngFile.read(source)
 
         # Calculate total bytes from chunks
@@ -78,7 +82,7 @@ module PngConform
       # @return [String] 8-byte PNG signature
       def signature
         read unless @png
-        @png.signature.to_s
+        @short_signature || @png.signature.to_s
       end
 
       # Detected format of the file signature
@@ -141,12 +145,21 @@ module PngConform
 
       private
 
+      def short_signature_result(signature)
+        # Keep the original bytes for the diagnostic. BinData pads its
+        # fixed-width signature field when a short value is assigned.
+        @short_signature = signature
+        @png = BinData::PngFile.new(signature: signature)
+      end
+
       # Walk the chunk framing and stop at the first invalid declared length,
       # so BinData only ever sees the well-framed prefix.
       #
       def bounded_source
         @io.rewind
-        signature = @io.read(8)
+        signature = @io.read(8).to_s
+        return yield(signature) if signature.bytesize < 8
+
         terminator = (FormatDispatch.detect(signature) || FormatDispatch::PNG).terminator
         total = ChunkFraming.size_of(@io)
         pos = 8
@@ -180,6 +193,8 @@ module PngConform
 
       def bounded_nonseekable_source
         bytes = ChunkFraming.read_bytes(@io, 8)
+        return yield(bytes) if bytes.bytesize < 8
+
         terminator = (FormatDispatch.detect(bytes) || FormatDispatch::PNG).terminator
         last_type = nil
         index = 0
