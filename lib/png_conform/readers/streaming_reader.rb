@@ -3,6 +3,7 @@
 require_relative "../bindata/chunk_structure"
 require_relative "format_dispatch"
 require_relative "chunk_framing"
+require "stringio"
 
 module PngConform
   module Readers
@@ -81,13 +82,15 @@ module PngConform
       #
       # @return [BinData::ChunkStructure, nil] the next chunk, or nil if EOF
       def read_chunk
-        return nil if @framing_error || @io.eof?
-
-        @framing_error = ChunkFraming.check(@io, @chunks_read)
         return nil if @framing_error
 
-        source_offset = @io.pos
-        chunk = BinData::ChunkStructure.read(@io)
+        source_offset = 8 + @total_bytes_read
+        bytes, @framing_error = ChunkFraming.read_frame(
+          @io, offset: source_offset, chunk_index: @chunks_read
+        )
+        return nil unless bytes
+
+        chunk = BinData::ChunkStructure.read(StringIO.new(bytes))
         chunk.source_offset = source_offset
 
         # Track total bytes read (8 byte header + data + 4 byte CRC)
@@ -100,8 +103,6 @@ module PngConform
 
         @chunks_read += 1
         chunk
-      rescue EOFError
-        nil
       end
 
       # Iterate over all chunks in the file

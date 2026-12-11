@@ -61,6 +61,13 @@ requirements:
     citation: {specification: iso15948, section: "5.3", title: "Chunk layout"}
     emitters:
       - {file: "services/validation_orchestrator.rb", call: "add_diagnostic(\"all.chunk.length-exceeds-limit\", \"Chunk length #{error.declared_length} exceeds the maximum #{Readers::ChunkFraming::MAX_LENGTH}\", expected: \"0-#{Readers::ChunkFraming::MAX_LENGTH}\", **detail)"}
+  all.chunk.truncated:
+    format: all
+    kind: length
+    severity: error
+    citation: {specification: iso15948, section: "5.3", title: "Chunk layout"}
+    emitters:
+      - {file: "services/validation_orchestrator.rb", call: 'add_diagnostic("all.chunk.truncated", "Truncated chunk header", offset: error.offset, chunk_index: error.chunk_index, field: "header", expected: "8 bytes" )'}
   all.helper.crc:
     format: all
     kind: integrity

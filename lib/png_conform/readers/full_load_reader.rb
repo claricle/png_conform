@@ -54,7 +54,7 @@ module PngConform
       def read
         return @png if @png
 
-        @io.rewind
+        rewind_source
         @png = BinData::PngFile.read(bounded_source)
 
         # Calculate total bytes from chunks
@@ -144,28 +144,27 @@ module PngConform
       # Walk the chunk framing and stop at the first invalid declared length,
       # so BinData only ever sees the well-framed prefix.
       #
-      # @return [IO, StringIO] the IO itself, or the valid prefix
+      # @return [StringIO] the well-framed prefix
       def bounded_source
-        total = ChunkFraming.size_of(@io)
-        pos = 8
+        bytes = ChunkFraming.read_bytes(@io, 8)
         index = 0
         loop do
-          @io.seek(pos)
-          length = ChunkFraming.peek_length(@io)
-          break unless length
-
-          @framing_error = ChunkFraming.violation(
-            length, offset: pos, chunk_index: index, total: total
+          frame, @framing_error = ChunkFraming.read_frame(
+            @io, offset: bytes.bytesize, chunk_index: index
           )
-          break if @framing_error
+          break unless frame
 
-          pos += ChunkFraming::HEADER_BYTES + length + ChunkFraming::CRC_BYTES
+          bytes << frame
           index += 1
         end
-        @io.rewind
-        return @io unless @framing_error
+        StringIO.new(bytes)
+      end
 
-        StringIO.new(@io.read(@framing_error.offset))
+      def rewind_source
+        @io.rewind if @io.respond_to?(:rewind)
+      rescue Errno::ESPIPE, IOError
+        # Pipes are already positioned at the signature and cannot rewind.
+        nil
       end
     end
   end

@@ -141,7 +141,14 @@ module PngConform
 
         detail = { offset: error.offset, chunk_index: error.chunk_index,
                    field: "length", actual: error.declared_length }
-        if error.rule == :exceeds_limit
+        case error.rule
+        when :truncated_header
+          @context.add_diagnostic(
+            "all.chunk.truncated", "Truncated chunk header",
+            offset: error.offset, chunk_index: error.chunk_index,
+            field: "header", expected: "8 bytes"
+          )
+        when :exceeds_limit
           @context.add_diagnostic(
             "all.chunk.length-exceeds-limit",
             "Chunk length #{error.declared_length} exceeds the maximum " \
