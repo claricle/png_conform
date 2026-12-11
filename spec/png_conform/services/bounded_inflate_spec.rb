@@ -70,7 +70,7 @@ RSpec.describe PngConform::Services::BoundedInflate do
   describe "IDAT integration" do
     let(:context) { PngConform::Validators::ValidationContext.new }
 
-    def build_image(width:, height:, depth:, color:, interlace:, size:)
+    def build_image(width:, height:, depth:, color:, interlace:, size:, options: {})
       ihdr = [width, height, depth, color, 0, 0, interlace].pack("NNC5")
       compressed = Zlib.deflate("\0" * size)
       offset = 8
@@ -85,7 +85,7 @@ RSpec.describe PngConform::Services::BoundedInflate do
         chunk
       end
       context.record_chunk("IHDR")
-      PngConform::Services::ResultBuilder.new(double("reader"), "bomb.png", context, chunks).build
+      PngConform::Services::ResultBuilder.new(double("reader"), "bomb.png", context, chunks, options).build
     end
 
     it "catalogs an IDAT bomb using the IHDR bound and first IDAT offset" do
@@ -99,6 +99,22 @@ RSpec.describe PngConform::Services::BoundedInflate do
                                                  chunk_type: "IDAT", chunk_offset: 33,
                                                  message: "Decompressed data exceeds 4 byte limit"
                                                ))
+    end
+
+    it "rejects oversized IDAT output in quiet mode" do
+      result = build_image(width: 1, height: 1, depth: 8, color: 2, interlace: 0,
+                           size: 2 * 1024 * 1024, options: { quiet: true }).validation_result
+
+      expect(result.valid).to be false
+      expect(result.errors.map(&:requirement_id)).to eq(["png.zlib.output-limit"])
+    end
+
+    it "keeps the compression ratio lazy in quiet mode for valid IDAT" do
+      result = build_image(width: 1, height: 1, depth: 8, color: 2, interlace: 0,
+                           size: 4, options: { quiet: true }).validation_result
+
+      expect(result.valid).to be true
+      expect(result.compression_ratio).to eq(0.0)
     end
 
     # Includes row padding, all channel counts, 16-bit samples, Adam7 padding

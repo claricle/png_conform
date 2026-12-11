@@ -53,7 +53,7 @@ requirements:
     severity: error
     citation: {specification: iso15948, section: "13.4", title: "Security considerations"}
     emitters:
-      - {file: "services/result_builder.rb", call: 'add_diagnostic("png.zlib.output-limit", e.message, chunk_type: "IDAT", offset: idat_chunks.first.offset)'}
+      - {file: "services/result_builder.rb", call: 'add_diagnostic("png.zlib.output-limit", e.message, chunk_type: "IDAT", offset: first_idat.offset)'}
       - {file: "validators/ancillary/ztxt_validator.rb", call: 'add_error("png.zlib.output-limit", e.message)'}
       - {file: "validators/ancillary/itxt_validator.rb", call: 'add_error("png.zlib.output-limit", e.message)'}
       - {file: "validators/ancillary/iccp_validator.rb", call: 'add_error("png.zlib.output-limit", e.message)'}

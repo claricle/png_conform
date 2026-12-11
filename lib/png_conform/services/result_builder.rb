@@ -72,10 +72,8 @@ module PngConform
           # Add all chunks with CRC validation
           add_chunks_with_crc(result)
 
-          # Calculate compression ratio for PNG files (lazy calculation)
-          result.compression_ratio = if result.file_type == "PNG" &&
-              need_compression_ratio?
-                                       calculate_compression_ratio(result.chunks)
+          result.compression_ratio = if result.file_type == "PNG"
+                                       check_idat_output(result.chunks)
                                      else
                                        0.0
                                      end
@@ -190,47 +188,27 @@ module PngConform
         format("0x%08x", value)
       end
 
-      # Calculate compression ratio for PNG
-      #
-      # Streaming optimization: Uses cached IDAT data from initial chunk read
-      # to avoid re-selecting and concatenating chunks.
-      #
-      # Lazy calculation - only performed when needed.
-      #
-      # @param chunks [Array<Chunk>] All chunks
-      # @return [Float] Compression ratio as percentage, 0.0 if cannot calculate
-      def calculate_compression_ratio(chunks)
-        # Use cached IDAT data from streaming read
-        idat_chunks = chunks.select { |c| c.type == "IDAT" }
-        return 0.0 if idat_chunks.empty?
+      # Validate PNG IDAT output independently of reporting options.
+      # Return the compression ratio only when the report needs it.
+      def check_idat_output(chunks)
+        first_idat = chunks.find { |chunk| chunk.type == "IDAT" }
+        return 0.0 unless first_idat && @idat_data_cache && !@idat_data_cache.empty?
 
-        compressed_size = idat_chunks.sum(&:length)
-        return 0.0 if compressed_size.zero?
+        limit = idat_output_limit(chunks)
+        return 0.0 unless limit
 
-        # Try to decompress to get original size
-        begin
-          limit = idat_output_limit(chunks)
-          return 0.0 unless limit
+        # Count output without retaining the raster.
+        original_size = BoundedInflate.inflate(@idat_data_cache, limit: limit) { |_part| nil }
+        return 0.0 unless original_size.positive? && need_compression_ratio?
 
-          # Use cached IDAT data from initial read (streaming optimization)
-          compressed_data = @idat_data_cache || ""
-
-          # Count output without retaining the raster.
-          original_size = BoundedInflate.inflate(compressed_data, limit: limit) { |_part| nil }
-
-          return 0.0 if original_size.zero?
-
-          # Calculate percentage: (compressed/original - 1) * 100
-          # Negative means compression, positive means expansion
-          (((compressed_size.to_f / original_size) - 1) * 100).round(1)
-        rescue BoundedInflate::LimitExceeded => e
-          @context.add_diagnostic("png.zlib.output-limit", e.message,
-                                  chunk_type: "IDAT", offset: idat_chunks.first.offset)
-          0.0
-        rescue StandardError
-          # If decompression fails, we can't calculate ratio
-          0.0
-        end
+        # Negative means compression, positive means expansion.
+        (((@idat_data_cache.bytesize.to_f / original_size) - 1) * 100).round(1)
+      rescue BoundedInflate::LimitExceeded => e
+        @context.add_diagnostic("png.zlib.output-limit", e.message,
+                                chunk_type: "IDAT", offset: first_idat.offset)
+        0.0
+      rescue Zlib::Error
+        0.0
       end
 
       # Filter byte plus packed pixel bytes for each nonempty scanline/pass.
