@@ -54,8 +54,8 @@ module PngConform
       def read
         return @png if @png
 
-        @io.rewind
-        @png = BinData::PngFile.read(bounded_source)
+        source = ChunkFraming.seekable?(@io) ? bounded_source : bounded_nonseekable_source
+        @png = BinData::PngFile.read(source)
 
         # Calculate total bytes from chunks
         @total_bytes_read = @png.chunks.sum { |c| 12 + c.data_length }
@@ -144,21 +144,31 @@ module PngConform
       # Walk the chunk framing and stop at the first invalid declared length,
       # so BinData only ever sees the well-framed prefix.
       #
-      # @return [IO, StringIO] the IO itself, or the valid prefix
       def bounded_source
+        @io.rewind
+        signature = @io.read(8)
+        terminator = (FormatDispatch.detect(signature) || FormatDispatch::PNG).terminator
         total = ChunkFraming.size_of(@io)
         pos = 8
         index = 0
+        last_type = nil
         loop do
           @io.seek(pos)
-          length = ChunkFraming.peek_length(@io)
-          break unless length
+          header = ChunkFraming.read_bytes(@io, ChunkFraming::HEADER_BYTES)
+          break if header.empty?
 
+          if header.bytesize < ChunkFraming::HEADER_BYTES
+            @framing_error = ChunkFraming.truncated(pos, index) unless last_type == terminator
+            break
+          end
+
+          length = header.unpack1("N")
           @framing_error = ChunkFraming.violation(
             length, offset: pos, chunk_index: index, total: total
           )
           break if @framing_error
 
+          last_type = header.byteslice(4, 4)
           pos += ChunkFraming::HEADER_BYTES + length + ChunkFraming::CRC_BYTES
           index += 1
         end
@@ -166,6 +176,29 @@ module PngConform
         return @io unless @framing_error
 
         StringIO.new(@io.read(@framing_error.offset))
+      end
+
+      def bounded_nonseekable_source
+        bytes = ChunkFraming.read_bytes(@io, 8)
+        terminator = (FormatDispatch.detect(bytes) || FormatDispatch::PNG).terminator
+        last_type = nil
+        index = 0
+        loop do
+          frame, @framing_error = ChunkFraming.read_frame(
+            @io, offset: bytes.bytesize, chunk_index: index
+          )
+          break unless frame
+
+          bytes << frame
+          last_type = frame.byteslice(4, 4)
+          index += 1
+        end
+        # A short tail after the outer terminator is junk, not a chunk header.
+        # Keep reading complete trailing chunks for the existing ordering checks.
+        if last_type == terminator && @framing_error&.rule == :truncated_header
+          @framing_error = nil
+        end
+        StringIO.new(bytes)
       end
     end
   end

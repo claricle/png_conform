@@ -3,6 +3,7 @@
 require_relative "../bindata/chunk_structure"
 require_relative "format_dispatch"
 require_relative "chunk_framing"
+require "stringio"
 
 module PngConform
   module Readers
@@ -81,13 +82,17 @@ module PngConform
       #
       # @return [BinData::ChunkStructure, nil] the next chunk, or nil if EOF
       def read_chunk
-        return nil if @framing_error || @io.eof?
-
-        @framing_error = ChunkFraming.check(@io, @chunks_read)
         return nil if @framing_error
 
-        source_offset = @io.pos
-        chunk = BinData::ChunkStructure.read(@io)
+        if ChunkFraming.seekable?(@io)
+          source_offset = @io.pos
+          chunk = read_seekable_chunk(source_offset)
+        else
+          source_offset = 8 + @total_bytes_read
+          chunk = read_nonseekable_chunk(source_offset)
+        end
+        return nil unless chunk
+
         chunk.source_offset = source_offset
 
         # Track total bytes read (8 byte header + data + 4 byte CRC)
@@ -100,9 +105,33 @@ module PngConform
 
         @chunks_read += 1
         chunk
+      end
+
+      def read_seekable_chunk(offset)
+        header = ChunkFraming.peek_header(@io)
+        return if header.empty?
+
+        @framing_error = if header.bytesize < ChunkFraming::HEADER_BYTES
+                           ChunkFraming.truncated(offset, @chunks_read)
+                         else
+                           ChunkFraming.violation(
+                             header.unpack1("N"), offset: offset, chunk_index: @chunks_read,
+                                                  total: ChunkFraming.size_of(@io)
+                           )
+                         end
+        BinData::ChunkStructure.read(@io) unless @framing_error
       rescue EOFError
         nil
       end
+      private :read_seekable_chunk
+
+      def read_nonseekable_chunk(offset)
+        bytes, @framing_error = ChunkFraming.read_frame(
+          @io, offset: offset, chunk_index: @chunks_read
+        )
+        BinData::ChunkStructure.read(StringIO.new(bytes)) if bytes
+      end
+      private :read_nonseekable_chunk
 
       # Iterate over all chunks in the file
       #
