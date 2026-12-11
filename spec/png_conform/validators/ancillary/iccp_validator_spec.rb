@@ -71,6 +71,33 @@ RSpec.describe PngConform::Validators::Ancillary::IccpValidator do
       end
     end
 
+    it "accepts and stores a compressed payload exactly at the limit" do
+      payload = ("\0" * PngConform::Services::BoundedInflate::ANCILLARY_LIMIT).tap { |value| value[36, 4] = "acsp" }
+      chunk = create_chunk("iCCP", "sRGB\0\0".b + Zlib.deflate(payload))
+
+      expect(described_class.new(chunk, context).validate).to be true
+      expect(context.all_errors).to be_empty
+      expect(context.retrieve(:icc_profile_size)).to eq(payload.bytesize)
+    end
+
+    context "with a decompression bomb" do
+      it "reports the output limit without storing the expanded payload" do
+        limit = PngConform::Services::BoundedInflate::ANCILLARY_LIMIT
+        compressed = Zlib::Deflate.deflate("a" * (limit + 1))
+        expect(compressed.bytesize).to be < 2048
+        chunk = create_chunk("iCCP", "sRGB\0\0".b + compressed)
+
+        expect(described_class.new(chunk, context).validate).to be false
+        expect(context.all_errors).to contain_exactly(have_attributes(
+                                                        requirement_id: "png.zlib.output-limit", severity: "error",
+                                                        chunk_type: "iCCP", chunk_offset: 0,
+                                                        message: "Decompressed data exceeds #{limit} byte limit",
+                                                        citation_label: a_string_including("13.4")
+                                                      ))
+        expect(context.retrieve(:has_icc_profile)).to be_nil
+      end
+    end
+
     context "with an undecompressible payload" do
       it "reports png.iCCP.decompress with its citation and location" do
         chunk = create_chunk("iCCP", "sRGB\0\0garbage")

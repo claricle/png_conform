@@ -4,6 +4,7 @@ require_relative "../models/validation_result"
 require_relative "../models/file_analysis"
 require_relative "../models/image_info"
 require_relative "../models/compression_info"
+require_relative "bounded_inflate"
 
 module PngConform
   module Services
@@ -71,10 +72,8 @@ module PngConform
           # Add all chunks with CRC validation
           add_chunks_with_crc(result)
 
-          # Calculate compression ratio for PNG files (lazy calculation)
-          result.compression_ratio = if result.file_type == "PNG" &&
-              need_compression_ratio?
-                                       calculate_compression_ratio(result.chunks)
+          result.compression_ratio = if result.file_type == "PNG"
+                                       check_idat_output(result.chunks)
                                      else
                                        0.0
                                      end
@@ -189,41 +188,56 @@ module PngConform
         format("0x%08x", value)
       end
 
-      # Calculate compression ratio for PNG
-      #
-      # Streaming optimization: Uses cached IDAT data from initial chunk read
-      # to avoid re-selecting and concatenating chunks.
-      #
-      # Lazy calculation - only performed when needed.
-      #
-      # @param chunks [Array<Chunk>] All chunks
-      # @return [Float] Compression ratio as percentage, 0.0 if cannot calculate
-      def calculate_compression_ratio(chunks)
-        # Use cached IDAT data from streaming read
-        idat_chunks = chunks.select { |c| c.type == "IDAT" }
-        return 0.0 if idat_chunks.empty?
+      # Validate PNG IDAT output independently of reporting options.
+      # Return the compression ratio only when the report needs it.
+      def check_idat_output(chunks)
+        first_idat = chunks.find { |chunk| chunk.type == "IDAT" }
+        return 0.0 unless first_idat && @idat_data_cache && !@idat_data_cache.empty?
 
-        compressed_size = idat_chunks.sum(&:length)
-        return 0.0 if compressed_size.zero?
+        limit = idat_output_limit
+        return 0.0 unless limit
 
-        # Try to decompress to get original size
-        begin
-          require "zlib"
+        # Count output without retaining the raster.
+        original_size = BoundedInflate.inflate(@idat_data_cache, limit: limit) { |_part| nil }
+        return 0.0 unless original_size.positive? && need_compression_ratio?
 
-          # Use cached IDAT data from initial read (streaming optimization)
-          compressed_data = @idat_data_cache || ""
+        # Negative means compression, positive means expansion.
+        (((@idat_data_cache.bytesize.to_f / original_size) - 1) * 100).round(1)
+      rescue BoundedInflate::LimitExceeded => e
+        @context.add_diagnostic("png.zlib.output-limit", e.message,
+                                chunk_type: "IDAT", offset: first_idat.offset)
+        0.0
+      rescue Zlib::Error
+        0.0
+      end
 
-          decompressed = Zlib::Inflate.inflate(compressed_data)
-          original_size = decompressed.bytesize
+      # Filter byte plus packed pixel bytes for each nonempty scanline/pass.
+      # Invalid or missing IHDR cannot provide a safe bound: skip inflation.
+      def idat_output_limit
+        # Read the original bytes: Models::Chunk's string attribute can
+        # transcode binary IHDR data and lose bytes in the dimensions.
+        data = @chunks.find { |chunk| chunk.chunk_type.to_s == "IHDR" }&.data&.to_s
+        return unless data && data.bytesize == 13
 
-          return 0.0 if original_size.zero?
+        width, height, depth, color, compression, filter, interlace = data.unpack("NNC5")
+        depths = { 0 => [1, 2, 4, 8, 16], 2 => [8, 16], 3 => [1, 2, 4, 8],
+                   4 => [8, 16], 6 => [8, 16] }
+        return unless width.positive? && height.positive? && depths[color]&.include?(depth)
+        return unless compression.zero? && filter.zero? && [0, 1].include?(interlace)
 
-          # Calculate percentage: (compressed/original - 1) * 100
-          # Negative means compression, positive means expansion
-          (((compressed_size.to_f / original_size) - 1) * 100).round(1)
-        rescue StandardError
-          # If decompression fails, we can't calculate ratio
-          0.0
+        bits = depth * { 0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4 }.fetch(color)
+        passes = if interlace.zero?
+                   [[0, 0, 1, 1]]
+                 else
+                   [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8],
+                    [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]]
+                 end
+        passes.sum do |x, y, dx, dy|
+          columns = (width - x + dx - 1) / dx
+          rows = (height - y + dy - 1) / dy
+          next 0 unless columns.positive? && rows.positive?
+
+          rows * (1 + ((columns * bits + 7) / 8))
         end
       end
 

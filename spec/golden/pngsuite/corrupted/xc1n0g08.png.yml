@@ -3,7 +3,7 @@ schema_version: 1
 filename: spec/fixtures/pngsuite/corrupted/xc1n0g08.png
 file_type: PNG
 file_size: 138
-compression_ratio: -93.8
+compression_ratio: 0.0
 crc_errors_count: 0
 valid: false
 image:

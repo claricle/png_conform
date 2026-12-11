@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../base_validator"
-require "zlib"
+require_relative "../../services/bounded_inflate"
 
 module PngConform
   module Validators
@@ -206,11 +206,14 @@ module PngConform
 
           # Try to decompress
           begin
-            decompressed = Zlib::Inflate.inflate(compressed_data)
+            decompressed = @decompressed = Services::BoundedInflate.inflate(compressed_data)
             unless valid_utf8?(decompressed)
               add_error("png.iTXt.decompressed-text-utf8", "iTXt decompressed text is not valid UTF-8")
               return false
             end
+          rescue Services::BoundedInflate::LimitExceeded => e
+            add_error("png.zlib.output-limit", e.message)
+            return false
           rescue Zlib::Error => e
             add_error("png.iTXt.decompress", "iTXt decompression failed: #{e.message}")
             return false
@@ -245,7 +248,7 @@ module PngConform
 
           # Decompress if needed
           if compressed?
-            text = Zlib::Inflate.inflate(text_data)
+            text = @decompressed
             comp_info = " (compressed from #{text_data.length} bytes)"
           else
             text = text_data

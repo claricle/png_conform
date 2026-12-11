@@ -47,7 +47,8 @@ module PngConform
 
       # Service files whose direct findings are built from catalog IDs.
       SERVICE_FILES = %w[services/chunk_processor.rb
-                         services/profile_manager.rb].freeze
+                         services/profile_manager.rb
+                         services/result_builder.rb].freeze
 
       # @return [Hash{String=>Hash}] file => scan options
       def sources
@@ -58,6 +59,8 @@ module PngConform
           "validators/base_validator.rb" =>
             { methods: VALIDATOR_METHODS, dotted: false },
           "services/validation_orchestrator.rb" =>
+            { methods: %w[add_diagnostic], dotted: true },
+          "services/result_builder.rb" =>
             { methods: %w[add_diagnostic], dotted: true },
           "services/chunk_processor.rb" =>
             { methods: %w[add_diagnostic], dotted: true },

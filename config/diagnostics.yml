@@ -47,6 +47,16 @@ specifications:
     version: "1"
     url: null
 requirements:
+  png.zlib.output-limit:
+    format: png
+    kind: policy
+    severity: error
+    citation: {specification: iso15948, section: "13.4", title: "Security considerations"}
+    emitters:
+      - {file: "services/result_builder.rb", call: 'add_diagnostic("png.zlib.output-limit", e.message, chunk_type: "IDAT", offset: first_idat.offset)'}
+      - {file: "validators/ancillary/ztxt_validator.rb", call: 'add_error("png.zlib.output-limit", e.message)'}
+      - {file: "validators/ancillary/itxt_validator.rb", call: 'add_error("png.zlib.output-limit", e.message)'}
+      - {file: "validators/ancillary/iccp_validator.rb", call: 'add_error("png.zlib.output-limit", e.message)'}
   all.chunk.length-exceeds-data:
     format: all
     kind: length
