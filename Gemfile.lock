@@ -8,7 +8,7 @@ GIT
 PATH
   remote: .
   specs:
-    png_conform (0.1.8)
+    png_conform (0.1.9)
       bindata (~> 3.0.1)
       lens_core
       lutaml (~> 0.12.0)
