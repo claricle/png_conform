@@ -19,12 +19,15 @@ Gem::Specification.new do |spec|
   HEREDOC
 
   spec.homepage = "https://github.com/claricle/png_conform"
-  spec.license = "BSD-2-Clause"
+  spec.license = "BSD-3-Clause"
   spec.required_ruby_version = ">= 3.0.0"
 
   spec.metadata["homepage_uri"] = spec.homepage
   spec.metadata["source_code_uri"] = "https://github.com/claricle/png_conform"
-  spec.metadata["changelog_uri"] = "https://github.com/claricle/png_conform"
+  spec.metadata["changelog_uri"] =
+    "https://github.com/claricle/png_conform/blob/main/CHANGELOG.md"
+  spec.metadata["bug_tracker_uri"] =
+    "https://github.com/claricle/png_conform/issues"
   spec.metadata["rubygems_mfa_required"] = "true"
 
   # Specify which files should be added to the gem when it is released.
