@@ -41,7 +41,7 @@ Gem::Specification.new do |spec|
   spec.executables = spec.files.grep(%r{\Aexe/}) { |f| File.basename(f) }
   spec.require_paths = ["lib"]
 
-  spec.add_dependency "bindata", "~> 2.5"
+  spec.add_dependency "bindata", "~> 3.0.1"
   spec.add_dependency "lens_core"
   spec.add_dependency "lutaml", "~> 0.12.0"
   spec.add_dependency "paint", "~> 2.3"
