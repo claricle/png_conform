@@ -36,7 +36,7 @@ extensibility and maintainability.
 * *Multiple Output Modes*: Summary, verbose, very verbose, quiet, with optional palette/text/color output
 * *Clean Architecture*: Layered OO design following MECE principles
 * *CLI Interface*: Thor-based command-line tool with pngcheck-compatible options plus modern analysis features
-* *Comprehensive Testing*: Extensive RSpec test suite (954 examples, 100% passing)
+* *Comprehensive Testing*: Extensive RSpec test suite — `bundle exec rake spec` runs it against the committed corpus, including pngsuite, MNG and JNG fixtures
 
 == Architecture
 
@@ -202,7 +202,7 @@ png_conform check FILE [FILE...]
 [source,shell]
 ----
 $ png_conform check image.png
-✅ OK: image.png (800x600, 8-bit/color RGB, non-interlaced)
+✅ OK: image.png, (PNG, 1131 bytes, 8 chunks, 🗜️ -97.0%)
 ----
 ====
 
@@ -212,10 +212,9 @@ $ png_conform check image.png
 [source,shell]
 ----
 $ png_conform check corrupted.png
-❌ ERROR: corrupted.png, (PNG, 1024 bytes, 3 chunks)
-  ERROR: IHDR: invalid bit depth 3 for color type 2
-  ERROR: CRC error in chunk IDAT
-  WARNING: Missing recommended chunk gAMA
+❌ ERROR: corrupted.png
+  ❌ ERROR: CRC error in IHDR chunk
+  ℹ️ INFO: gAMA: 1.0 (linear)
 ----
 ====
 
@@ -864,3 +863,9 @@ PNG Development Group.
 Copyright Ribose.
 
 The gem is available as open source under the Ribose BSD-2-Clause License.
+See link:LICENSE[LICENSE].
+
+
+== Changelog
+
+Released versions and their changes are recorded in link:CHANGELOG.md[CHANGELOG.md].
