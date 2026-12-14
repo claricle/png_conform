@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "zlib"
+
 module PngConform
   module Readers
     # Bounds a chunk's declared length before any reader allocates for it.
@@ -24,6 +26,20 @@ module PngConform
                              :available, keyword_init: true)
 
       module_function
+
+      # CRC-32 of a chunk's type and data fields, which is what the PNG chunk
+      # CRC covers (ISO/IEC 15948 section 5.5).
+      #
+      # This is the single implementation of the chunk CRC: the validator's
+      # BinData chunk record and the input model both call it, so a chunk can
+      # never be written with a CRC that the validator would reject.
+      #
+      # @param type [String] four-byte chunk type
+      # @param data [String] chunk data bytes
+      # @return [Integer] CRC-32 value
+      def crc32(type, data)
+        ::Zlib.crc32(type + data)
+      end
 
       def seekable?(io)
         return false unless io.respond_to?(:pos) && io.respond_to?(:seek)

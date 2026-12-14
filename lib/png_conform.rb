@@ -15,10 +15,14 @@ end
 
 module PngConform
   class Error < StandardError; end
-
   class ValidationError < Error; end
 
   class ParseError < Error; end
+
+  # The raster input model: reads a PNG file's bytes into a typed, walkable
+  # Document and writes the same bytes back. It is loaded on first use, because
+  # a consumer that only validates never needs it.
+  autoload :Model, "png_conform/model"
 
   # CLI argument errors - inherit from Thor::Error for Thor integration
   class CliArgumentError < Thor::Error; end
