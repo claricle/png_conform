@@ -15,6 +15,7 @@ module PngConform
 
       # Non-serialized hash map for fast chunk type lookup
       attr_reader :chunks_by_type_map
+      attr_accessor :coverage
 
       # File types
       FILE_TYPE_PNG = "PNG"
@@ -140,6 +141,7 @@ module PngConform
                                            version: VERSION),
           profile: LensCore::Profile.new(id: profile_id),
           diagnostics: diagnostics, valid: valid? && error_count.zero?,
+          coverage: coverage,
           extensions: filename.nil? ? {} : { "file" => filename }
         )
       end

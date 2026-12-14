@@ -60,10 +60,13 @@ module PngConform
       # @return [FileAnalysis] Complete file analysis with all data
       def validate
         validate_signature
-        process_chunks
+        tally = LensCore::Coverage::Tally.new(unit: "chunk")
+        process_chunks(tally)
         validate_sequence
         validate_profile
-        build_result
+        build_result.tap do |analysis|
+          analysis.validation_result.coverage = tally.to_coverage
+        end
       end
 
       # Get all errors from the validation context
@@ -120,10 +123,12 @@ module PngConform
       # - Collecting validation results
       #
       # @return [void]
-      def process_chunks
+      def process_chunks(tally)
         processor = ChunkProcessor.new(@reader, @context, @options)
         processor.process do |chunk|
           @chunks << chunk
+          type = chunk.chunk_type.to_s.dup.force_encoding(Encoding::UTF_8)
+          tally.seen(type.valid_encoding? ? type : type.dump)
         end
         report_framing_error
       end

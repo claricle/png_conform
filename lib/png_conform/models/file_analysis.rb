@@ -121,12 +121,8 @@ module PngConform
         hash["image"] = image_info.to_h if image_info
 
         # Add chunks info
-        if chunks.any?
-          hash["chunks"] = {
-            "total" => chunk_count,
-            "types" => chunks.map(&:type).uniq.sort,
-          }
-        end
+        summary = chunk_summary
+        hash["chunks"] = summary if summary
 
         # Add errors if any
         if validation_result&.errors&.any?
@@ -177,6 +173,21 @@ module PngConform
         end
 
         recs.empty? ? nil : recs
+      end
+
+      private
+
+      def chunk_summary
+        counts = validation_result&.coverage&.counts
+        total = if counts
+                  counts.values.sum { |record| record.fetch("seen") }
+                else
+                  chunk_count
+                end
+        return if total.zero?
+
+        # Coverage keys can escape malformed types for the LensCore report.
+        { "total" => total, "types" => chunks.map(&:type).uniq.sort }
       end
     end
   end
