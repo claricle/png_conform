@@ -34,5 +34,24 @@
       }
     }
   ],
+  "coverage": {
+    "counts": {
+      "MEND": {
+        "checked": 0,
+        "errors": 0,
+        "infos": 0,
+        "seen": 1,
+        "warnings": 0
+      },
+      "MHDR": {
+        "checked": 0,
+        "errors": 0,
+        "infos": 0,
+        "seen": 1,
+        "warnings": 0
+      }
+    },
+    "unit": "chunk"
+  },
   "file": "spec/fixtures/mng/invalid-zero-dimensions.mng"
 }

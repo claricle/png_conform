@@ -29,5 +29,38 @@
       }
     }
   ],
+  "coverage": {
+    "counts": {
+      "IDAT": {
+        "checked": 0,
+        "errors": 0,
+        "infos": 0,
+        "seen": 1,
+        "warnings": 0
+      },
+      "IEND": {
+        "checked": 0,
+        "errors": 0,
+        "infos": 0,
+        "seen": 1,
+        "warnings": 0
+      },
+      "IHDR": {
+        "checked": 0,
+        "errors": 0,
+        "infos": 0,
+        "seen": 1,
+        "warnings": 0
+      },
+      "gAMA": {
+        "checked": 0,
+        "errors": 0,
+        "infos": 0,
+        "seen": 1,
+        "warnings": 0
+      }
+    },
+    "unit": "chunk"
+  },
   "file": "spec/fixtures/pngsuite/gamma/g10n2c08.png"
 }

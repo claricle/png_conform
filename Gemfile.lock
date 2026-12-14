@@ -1,7 +1,7 @@
 GIT
   remote: https://github.com/claricle/lens_core.git
   revision: e2cfdc9cf8f110945e15fc7c896cd8a7810843fb
-  ref: e2cfdc9cf8f1
+  ref: e2cfdc9cf8f110945e15fc7c896cd8a7810843fb
   specs:
     lens_core (0.1.0)
 
