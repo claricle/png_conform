@@ -4,9 +4,8 @@ source "https://rubygems.org"
 
 # Specify your gem's dependencies in png_conform.gemspec
 
-# LensCore main until v1 is released; replace with the
-# released constraint at freeze.
-gem "lens_core", github: "claricle/lens_core", branch: "main"
+# Pin LensCore to the coverage tally API until v1 is released.
+gem "lens_core", github: "claricle/lens_core", ref: "e2cfdc9cf8f1"
 gemspec
 
 gem "openssl", "~> 3.0"

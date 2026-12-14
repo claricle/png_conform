@@ -121,12 +121,8 @@ module PngConform
         hash["image"] = image_info.to_h if image_info
 
         # Add chunks info
-        if chunks.any?
-          hash["chunks"] = {
-            "total" => chunk_count,
-            "types" => chunks.map(&:type).uniq.sort,
-          }
-        end
+        summary = chunk_summary
+        hash["chunks"] = summary if summary
 
         # Add errors if any
         if validation_result&.errors&.any?
@@ -177,6 +173,25 @@ module PngConform
         end
 
         recs.empty? ? nil : recs
+      end
+
+      private
+
+      def chunk_summary
+        counts = validation_result&.coverage&.counts
+        if counts
+          return if counts.empty?
+
+          return {
+            "total" => counts.values.sum { |record| record.fetch("seen") },
+            "types" => counts.keys.sort,
+          }
+        end
+
+        # Results built outside the validation service may have only chunks.
+        return if chunks.empty?
+
+        { "total" => chunk_count, "types" => chunks.map(&:type).uniq.sort }
       end
     end
   end
