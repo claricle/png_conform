@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "bindata"
+require_relative "../readers/chunk_framing"
 
 module PngConform
   module BinData
@@ -70,8 +71,7 @@ module PngConform
       #
       # @return [Integer] the calculated CRC-32 value
       def calculated_crc
-        require "zlib"
-        ::Zlib.crc32(chunk_type + chunk_data)
+        Readers::ChunkFraming.crc32(chunk_type, chunk_data)
       end
 
       # Check if the stored CRC matches the calculated CRC
