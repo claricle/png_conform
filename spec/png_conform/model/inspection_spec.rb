@@ -11,7 +11,7 @@ RSpec.describe "PngConform::Model inspection" do
   end
 
   def first_fixture_with(*types)
-    Dir.glob(File.join(fixtures, "**", "*.png")).sort.find do |path|
+    Dir.glob(File.join(fixtures, "**", "*.png")).find do |path|
       PngConform::Model.parse(File.binread(path)).chunk_types.include?(types.first)
     rescue PngConform::Model::Error
       false
@@ -119,8 +119,8 @@ RSpec.describe "PngConform::Model inspection" do
     it "decodes tEXt and zTXt keyword and text pairs in file order" do
       metadata = parse("pngsuite/ancillary/text/ctzn0g04.png").text_metadata
 
-      expect(metadata.map(&:class)).to eq([PngConform::Model::Text] * 2 +
-                                           [PngConform::Model::Ztxt] * 4)
+      expect(metadata.map(&:class)).to eq(([PngConform::Model::Text] * 2) +
+                                           ([PngConform::Model::Ztxt] * 4))
       expect(metadata.map(&:keyword))
         .to eq(%w[Title Author Copyright Description Software Disclaimer])
       expect(metadata.first.text).to eq("PngSuite")
@@ -194,7 +194,7 @@ RSpec.describe "PngConform::Model inspection" do
       time = PngConform::Model.parse(File.binread(path)).time
 
       expect(time.to_a.map(&:class).uniq).to eq([Integer])
-      expect(time.to_time).to be_a(::Time)
+      expect(time.to_time).to be_a(Time)
     end
   end
 

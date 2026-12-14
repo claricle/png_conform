@@ -35,6 +35,7 @@ extensibility and maintainability.
 ** *iOS/Android Support*: Asset catalog and density bucket suggestions
 * *Multiple Output Modes*: Summary, verbose, very verbose, quiet, with optional palette/text/color output
 * *Clean Architecture*: Layered OO design following MECE principles
+* *Raster Input Model*: `PngConform::Model` reads a PNG file into a typed document of chunks and writes the same bytes back, with typed views for 21 chunk types and an inspection API for geometry, palette, transparency, resolution, textual metadata and embedded profile
 * *CLI Interface*: Thor-based command-line tool with pngcheck-compatible options plus modern analysis features
 * *Comprehensive Testing*: Extensive RSpec test suite — `bundle exec rake spec` runs it against the committed corpus, including pngsuite, MNG and JNG fixtures
 
@@ -683,6 +684,139 @@ puts "Dimensions: #{result.image_info.width}x#{result.image_info.height}"
 puts "Bit depth: #{result.image_info.bit_depth}"
 puts "Color type: #{result.image_info.color_type}"
 ----
+
+[[raster-input-model]]
+== Raster Input Model
+
+The validator answers the question "does this file conform?". The raster input model answers the question "what is in this file?", so that raster content can be parsed, inspected, placed and re-emitted instead of only validated. The model is available as `PngConform::Model` and is loaded on first use.
+
+=== Reading and re-emitting a file
+
+`PngConform::Model.parse` reads a `String` of bytes or a readable `IO` and returns a `PngConform::Model::Document`, which carries the file's signature and its chunks in file order. `Document#to_bytes` returns the bytes that were parsed.
+
+[source,ruby]
+----
+require "png_conform"
+
+bytes = File.binread("image.png")
+document = PngConform::Model.parse(bytes)
+
+document.to_bytes == bytes   # => true
+----
+
+The round trip is byte-identical, which is the model's central invariant. Of the 180 PNG files in the committed fixture corpus, 172 parse and re-emit byte for byte. The other 8 raise a typed error instead of producing a `Document`: 6 carry a corrupted signature and 2 carry a chunk whose CRC does not match.
+
+The model reads chunks with the validator's `Readers::StreamingReader` and verifies every chunk CRC while reading, and `Readers::ChunkFraming.crc32` is the one CRC implementation that both the model and the validator call. The model is stricter than the validator in one respect. A file that the validator reports as non-conforming because of a bad CRC, a cut-off chunk or trailing bytes raises `PngConform::Model::Error` instead of producing a `Document`, because a `Document` cannot represent those bytes and `Document#to_bytes` must return what was parsed.
+
+=== Typed chunks
+
+A chunk whose data section has a known layout decodes on demand into a typed view. The 21 chunk types the model decodes are IHDR, PLTE, tRNS, IDAT, IEND, tEXt, zTXt, iTXt, pHYs, iCCP, gAMA, cHRM, sRGB, bKGD, sBIT, hIST, tIME, eXIf, acTL, fcTL and fdAT. Each view declares its byte layout once, and the declaration provides both the reader and the writer, so a decoded chunk re-encodes into the bytes it was decoded from.
+
+Every other chunk type stays opaque, which means the chunk is present with its type, data, CRC and offset and is never interpreted. An opaque chunk is written back unchanged. The eXIf chunk is typed as its payload bytes: the model carries the Exif byte sequence and does not interpret the TIFF structure inside it.
+
+The layout of tRNS, bKGD and sBIT depends on the image's color type, so those three views decode in the context of the IHDR color type. A chunk of one of those three types cannot be decoded when the file carries no IHDR chunk.
+
+=== Inspecting a document
+
+`Document` answers the questions a consumer of a raster asks.
+
+[source,ruby]
+----
+require "png_conform"
+
+document = PngConform::Model.parse(File.binread("image.png"))
+
+# Geometry and color
+document.width                    # => 32
+document.height                   # => 32
+document.bit_depth                # => 8
+document.color_type_name          # => "palette"
+document.interlaced?              # => false
+
+# Palette and transparency
+document.palette&.colors          # => [[20, 20, 109], [128, 86, 86], ...]
+document.transparency&.alpha      # => [0], one entry per transparent palette entry
+document.transparency&.samples    # => the sample values of the one transparent color
+document.transparency&.transparent_index  # => 0
+
+# Physical resolution
+document.physical_dimensions&.dpi_x      # => 72
+document.dpi                             # => 72, nil when the unit is unknown
+
+# Textual metadata and profile
+document.text_metadata.map(&:keyword)    # => ["Title", "Author", ...]
+document.text_metadata.map(&:text)       # decompressed when the chunk stored it compressed
+document.profile?                        # => true
+document.profile.profile_name            # => "kCGColorSpaceDisplayP3"
+document.profile.profile_bytes           # the inflated ICC profile
+
+# Color metadata
+document.gamma&.to_f                     # => 1.0
+document.srgb&.rendering_intent_name     # => "perceptual"
+document.background&.palette_index       # => 245
+document.time                            # => the tIME fields
+
+# Image data
+document.image_data                      # the concatenated IDAT payload
+document.decompressed_image_data         # the raw scanline buffer
+----
+
+A `Document` is walked with `#each_chunk`, which returns an Enumerator over the chunks when no block is given, or with `#chunks`, `#chunk(type)` and `#chunks_of(*types)`.
+
+=== Animated images
+
+A file that carries an acTL chunk is an animated image. `Document#animation` returns the animation control chunk as a typed view, and `Document#frames` returns one `PngConform::Model::Frame` per fcTL chunk in sequence order. Each frame carries its control fields and the image data that belongs to it. When a frame's fcTL chunk precedes the first IDAT chunk, that frame is the default image and its data is the IDAT stream.
+
+=== Field validity
+
+A typed view reports the field values the format does not define without refusing the file. `Ihdr#errors` returns the field errors and `Ihdr#valid?` reports whether the header declares none, so a file with an invalid sample depth still parses and still round-trips byte for byte. This is a query on the decoded values and it does not replace the validator, which reports the same condition as a cataloged diagnostic with its severity and citation.
+
+=== What the model does not do
+
+The model covers the PNG container only. An MNG or JNG file raises `PngConform::Model::UnsupportedContainerError`, because the multiple-image structure of those containers differs from a single PNG image.
+
+The model does not reassemble interlaced images and does not unfilter scanlines. `Document#decompressed_image_data` returns the raw scanline buffer, which for an interlaced image is the seven Adam7 passes in pass order, each scanline still carrying its filter byte. The buffer is bounded by the byte length that IHDR implies, so a corrupted stream cannot retain more than the image can hold.
+
+=== Errors
+
+Every error the model raises is a `PngConform::Model::Error`, which is also a `PngConform::ParseError`, and each carries a machine-readable `#code`.
+
+[cols="2,3,5"]
+|===
+|Class |`#code` |Condition
+
+|`InvalidSignatureError`
+|`:invalid_signature`
+|The bytes do not carry a PNG, MNG or JNG signature.
+
+|`UnsupportedContainerError`
+|`:unsupported_container`
+|The bytes carry an MNG or JNG signature.
+
+|`CrcMismatchError`
+|`:crc_mismatch`
+|A chunk's stored CRC differs from the CRC computed over its type and data.
+
+|`TruncatedError`
+|`:truncated`
+|A chunk's declared extent exceeds the bytes that follow it.
+
+|`MissingTerminatorError`
+|`:missing_terminator`
+|The chunk stream ends without IEND.
+
+|`TrailingDataError`
+|`:trailing_data`
+|Bytes follow IEND.
+
+|`FieldError`
+|`:invalid_field`
+|A chunk's data section cannot be decoded as its typed view.
+
+|`InflateError`
+|`:inflate_failed`
+|Compressed data is not zlib data or exceeds its limit.
+|===
 
 [[chunk-validation]]
 == Chunk Validation

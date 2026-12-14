@@ -4,20 +4,6 @@ require_relative "../../support/format_file_builder"
 
 RSpec.describe "PngConform::Model APNG frame model" do
   let(:builder) { PngConform::Spec::FormatFileBuilder }
-
-  def fctl(sequence, width: 1, height: 1, delay_num: 1, delay_den: 10,
-           dispose_op: 1, blend_op: 0)
-    builder.chunk(
-      "fcTL",
-      [sequence, width, height, 0, 0].pack("N5") + [delay_num, delay_den].pack("n2") +
-        [dispose_op, blend_op].pack("C2")
-    )
-  end
-
-  def fdat(sequence, payload)
-    builder.chunk("fdAT", [sequence].pack("N") + payload)
-  end
-
   let(:default_image) { builder.idat }
   let(:frame_data) { Zlib::Deflate.deflate("\x00\x01".b) }
   let(:bytes) do
@@ -28,8 +14,21 @@ RSpec.describe "PngConform::Model APNG frame model" do
       default_image,
       fctl(1, dispose_op: 2, blend_op: 1),
       fdat(2, frame_data),
-      builder.iend
+      builder.iend,
     )
+  end
+
+  def fctl(sequence, width: 1, height: 1, delay_num: 1, delay_den: 10,
+           dispose_op: 1, blend_op: 0)
+    builder.chunk(
+      "fcTL",
+      [sequence, width, height, 0, 0].pack("N5") + [delay_num, delay_den].pack("n2") +
+        [dispose_op, blend_op].pack("C2"),
+    )
+  end
+
+  def fdat(sequence, payload)
+    builder.chunk("fdAT", [sequence].pack("N") + payload)
   end
 
   it "round-trips an animated file byte for byte" do
@@ -73,7 +72,7 @@ RSpec.describe "PngConform::Model APNG frame model" do
       fctl(0),
       fdat(1, "\xAA".b),
       fdat(2, "\xBB".b),
-      builder.iend
+      builder.iend,
     )
 
     expect(PngConform::Model.parse(two_pieces).frames.last.data).to eq("\xAA\xBB".b)
@@ -100,7 +99,7 @@ RSpec.describe "PngConform::Model APNG frame model" do
                         builder.chunk("fcTL", "\x00".b * 20), builder.idat, builder.iend)
 
     expect { PngConform::Model.parse(short).frames }
-      .to raise_error(PngConform::Model::FieldError, /fcTL/) do |error|
+      .to raise_error(PngConform::Model::FieldError, /delay_num/) do |error|
         expect(error.field).to eq(:delay_num)
       end
   end

@@ -5,40 +5,43 @@ require_relative "../../support/format_file_builder"
 RSpec.describe "PngConform::Model IHDR decoding" do
   let(:fixtures) { File.expand_path("../../fixtures", __dir__) }
   let(:builder) { PngConform::Spec::FormatFileBuilder }
+  # pngcheck describes an image as "32x32, 24-bit RGB, non-interlaced, static",
+  # where the bit count covers every sample of a pixel. The color type and the
+  # per-sample depth come from the description.
+  let(:pngcheck_types) do
+    {
+      "grayscale" => [0, 1],
+      "palette" => [3, 1],
+      "palette+trns" => [3, 1],
+      "RGB" => [2, 3],
+      "grayscale+alpha" => [4, 2],
+      "RGB+alpha" => [6, 4],
+    }.freeze
+  end
 
   def png_fixtures
-    Dir.glob(File.join(fixtures, "**", "*.png")).sort
+    Dir.glob(File.join(fixtures, "**", "*.png"))
   end
 
   def parse(path)
     PngConform::Model.parse(File.binread(path))
   end
 
-  # pngcheck describes an image as "32x32, 24-bit RGB, non-interlaced, static",
-  # where the bit count covers every sample of a pixel. The color type and the
-  # per-sample depth come from the description.
-  PNGCHECK_TYPES = {
-    "grayscale" => [0, 1],
-    "palette" => [3, 1],
-    "palette+trns" => [3, 1],
-    "RGB" => [2, 3],
-    "grayscale+alpha" => [4, 2],
-    "RGB+alpha" => [6, 4],
-  }.freeze
+  # The header pngcheck reports for one OK line of its output.
+  def pngcheck_expectation(line)
+    match = line.match(/^OK: .*?([\w.-]+\.png) \((\d+)x(\d+), (\d+)-bit ([a-z+]+), (non-interlaced|interlaced), (static|animated)/)
+    return unless match
+
+    name, width, height, bits, kind, interlace = match.captures
+    color_type, samples = pngcheck_types.fetch(kind)
+    { name: name, width: width.to_i, height: height.to_i,
+      bit_depth: bits.to_i / samples, color_type: color_type,
+      interlaced: interlace == "interlaced" }
+  end
 
   it "decodes the header every pngcheck OK line describes" do
-    expectations = Dir.glob(File.join(fixtures, "pngcheck-pngsuite-output", "*.out")).map do |out|
-      File.readlines(out).filter_map do |line|
-        match = line.match(/^OK: .*?([\w.-]+\.png) \((\d+)x(\d+), (\d+)-bit ([a-z+]+), (non-interlaced|interlaced), (static|animated)/)
-        next unless match
-
-        name, width, height, bits, kind, interlace = match.captures
-        color_type, samples = PNGCHECK_TYPES.fetch(kind)
-        { name: name, width: width.to_i, height: height.to_i,
-          bit_depth: bits.to_i / samples, color_type: color_type,
-          interlaced: interlace == "interlaced" }
-      end
-    end.flatten
+    outputs = Dir.glob(File.join(fixtures, "pngcheck-pngsuite-output", "*.out"))
+    expectations = outputs.flat_map { |out| File.readlines(out).filter_map { |line| pngcheck_expectation(line) } }
 
     # Several fixtures share a file name across the corpus directories, so one
     # fixture stands for every expectation of that name.

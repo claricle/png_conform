@@ -7,7 +7,7 @@ RSpec.describe "PngConform::Model round trip" do
   let(:builder) { PngConform::Spec::FormatFileBuilder }
 
   def png_fixtures
-    Dir.glob(File.join(fixtures, "**", "*.png")).sort
+    Dir.glob(File.join(fixtures, "**", "*.png"))
   end
 
   describe "byte-identical re-emission over the committed corpus" do
@@ -39,7 +39,7 @@ RSpec.describe "PngConform::Model round trip" do
       document = PngConform::Model.parse(File.binread(path))
 
       expect(document.chunk_types).to eq(%w[IHDR gAMA tEXt IDAT IEND])
-      expect(document.chunks.map(&:length)).to eq(document.chunks.map(&:data).map(&:bytesize))
+      expect(document.chunks.map(&:length)).to eq(document.chunks.map { |chunk| chunk.data.bytesize })
     end
 
     it "keeps every chunk offset the file had" do
@@ -95,7 +95,7 @@ RSpec.describe "PngConform::Model round trip" do
       stored = bytes.byteslice(bytes.bytesize - 4, 4).unpack1("N")
 
       expect(tail.crc_valid?).to be(false)
-      expect(stored).to eq(Zlib.crc32("IEND" + "\x01\x02".b))
+      expect(stored).to eq(Zlib.crc32("IEND#{"\x01\x02".b}"))
     end
   end
 
@@ -167,7 +167,7 @@ RSpec.describe "PngConform::Model round trip" do
 
     it "raises UnsupportedContainerError for every committed MNG and JNG fixture" do
       paths = Dir.glob(File.join(fixtures, "mng", "*.mng")) +
-              Dir.glob(File.join(fixtures, "jng", "*.jng"))
+        Dir.glob(File.join(fixtures, "jng", "*.jng"))
       codes = paths.map do |path|
         PngConform::Model.parse(File.binread(path)).class
       rescue PngConform::Model::Error => e
