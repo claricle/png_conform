@@ -57,6 +57,7 @@ module PngConform
         (pixels_per_unit * INCHES_PER_METER).round
       end
     end
+
     Time = Struct.new(:year, :month, :day, :hour, :minute, :second, keyword_init: true)
 
     # tIME, the last modification time of the image.

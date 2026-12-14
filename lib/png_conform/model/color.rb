@@ -20,6 +20,7 @@ module PngConform
         gamma / GAMMA_SCALE.to_f
       end
     end
+
     Chrm = Struct.new(:white_x, :white_y, :red_x, :red_y, :green_x, :green_y, :blue_x, :blue_y, keyword_init: true)
 
     # cHRM, the chromaticity primaries and white point, stored multiplied by
@@ -70,6 +71,7 @@ module PngConform
         RENDERING_INTENTS.fetch(rendering_intent, "unknown")
       end
     end
+
     Iccp = Struct.new(:profile_name, :compression_method, :compressed_profile, keyword_init: true)
 
     # iCCP, an embedded ICC profile: its name and its deflate-compressed bytes.
@@ -100,6 +102,7 @@ module PngConform
         profile_bytes.byteslice(36, 4) == PROFILE_SIGNATURE
       end
     end
+
     Bkgd = Struct.new(:palette_index, :gray, :red, :green, :blue, :color_type, keyword_init: true)
 
     # bKGD, the suggested background color, whose layout depends on the color
@@ -125,6 +128,7 @@ module PngConform
         end
       end
     end
+
     Sbit = Struct.new(:gray, :red, :green, :blue, :alpha, :color_type, keyword_init: true)
 
     # sBIT, the significant bits of the original samples, whose layout depends on
