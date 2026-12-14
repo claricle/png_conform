@@ -179,19 +179,15 @@ module PngConform
 
       def chunk_summary
         counts = validation_result&.coverage&.counts
-        if counts
-          return if counts.empty?
+        total = if counts
+                  counts.values.sum { |record| record.fetch("seen") }
+                else
+                  chunk_count
+                end
+        return if total.zero?
 
-          return {
-            "total" => counts.values.sum { |record| record.fetch("seen") },
-            "types" => counts.keys.sort,
-          }
-        end
-
-        # Results built outside the validation service may have only chunks.
-        return if chunks.empty?
-
-        { "total" => chunk_count, "types" => chunks.map(&:type).uniq.sort }
+        # Coverage keys can escape malformed types for the LensCore report.
+        { "total" => total, "types" => chunks.map(&:type).uniq.sort }
       end
     end
   end

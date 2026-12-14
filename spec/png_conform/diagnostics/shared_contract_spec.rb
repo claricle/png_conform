@@ -2,6 +2,8 @@
 
 require "spec_helper"
 require "json"
+require "tempfile"
+require "zlib"
 
 RSpec.describe "PngConform shared diagnostic contract" do
   subject(:error) do
@@ -39,6 +41,20 @@ RSpec.describe "PngConform shared diagnostic contract" do
       expect(analysis.to_h.fetch("chunks")).to eq(
         "total" => 4, "types" => %w[IDAT IEND IHDR gAMA],
       )
+    end
+
+    it "preserves legacy type names for chunks with invalid UTF-8" do
+      type = "\xFF\xFE\x00\x01".b
+      Tempfile.create(["binary-type", ".png"], binmode: true) do |file|
+        file.write(File.binread(fixture, 33))
+        file.write([0].pack("N") + type + [Zlib.crc32(type)].pack("N"))
+        file.flush
+
+        result = PngConform::Services::ValidationService.validate_file(file.path)
+        expect(result.to_h.fetch("chunks")).to eq(
+          "total" => 2, "types" => ["\u0000\u0001", "IHDR"],
+        )
+      end
     end
   end
 
