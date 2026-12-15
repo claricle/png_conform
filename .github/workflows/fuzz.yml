@@ -1,0 +1,27 @@
+name: PNG reader regressions
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  pull_request:
+    paths:
+      - "lib/png_conform/readers/**"
+      - "spec/png_conform/fuzz/**"
+      - "spec/support/png_fuzz.rb"
+      - "spec/support/chunk_mutator.rb"
+      - ".github/workflows/fuzz.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  chunk-boundaries:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: true
+      - run: bundle exec rspec spec/png_conform/fuzz/chunk_fuzz_spec.rb spec/integration/idat_output_limit_spec.rb
