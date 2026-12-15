@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "yaml"
 require_relative "../../support/png_fuzz"
 
 RSpec.describe "PNG chunk boundaries" do
@@ -12,6 +13,20 @@ RSpec.describe "PNG chunk boundaries" do
   let(:pixel_header) { PngConform::Spec::ChunkMutator.frame("IHDR", [1, 1, 1, 0, 0, 0, 0].pack("NNC5")) }
 
   before { PngConform::Diagnostics::Catalog.default }
+
+  it "runs the seeded spec nightly and on changes to that spec" do
+    path = File.expand_path("../../../.github/workflows/fuzz.yml", __dir__)
+    workflow = YAML.safe_load_file(path)
+    triggers = workflow.fetch("on")
+    expect(triggers.fetch("schedule")).not_to be_empty
+    spec = "spec/fuzz/chunk_walk_fuzz_spec.rb"
+    expect(triggers.dig("pull_request", "paths")).to include(
+      satisfy { |pattern| File.fnmatch?(pattern, spec) },
+    )
+    steps = workflow.fetch("jobs").fetch("chunk-boundaries").fetch("steps")
+    commands = steps.reject { |step| step.key?("if") }.filter_map { |step| step["run"] }
+    expect(commands).to include(satisfy { |command| command.split.include?(spec) })
+  end
 
   (0...8).each do |size|
     it "agrees on a #{size}-byte signature" do

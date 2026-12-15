@@ -1,11 +1,12 @@
 name: PNG reader regressions
 
-on:
+"on":
   schedule:
     - cron: "17 3 * * *"
   pull_request:
     paths:
       - "lib/png_conform/readers/**"
+      - "spec/fuzz/**"
       - "spec/png_conform/fuzz/**"
       - "spec/support/png_fuzz.rb"
       - "spec/support/chunk_mutator.rb"
@@ -24,4 +25,15 @@ jobs:
         with:
           ruby-version: "3.4"
           bundler-cache: true
-      - run: bundle exec rspec spec/png_conform/fuzz/chunk_fuzz_spec.rb spec/integration/idat_output_limit_spec.rb
+      - name: Replay a known chunk-walking seed on scheduled runs
+        if: github.event_name == 'schedule'
+        shell: bash
+        run: |
+          seeds=(29 46)
+          echo "FUZZ_SEED=${seeds[$(( $(date -u +%s) / 86400 % 2 ))]}" >> "$GITHUB_ENV"
+      - name: Check chunk walking and IDAT output limits
+        run: >-
+          bundle exec rspec
+          spec/fuzz/chunk_walk_fuzz_spec.rb
+          spec/png_conform/fuzz/chunk_fuzz_spec.rb
+          spec/integration/idat_output_limit_spec.rb
