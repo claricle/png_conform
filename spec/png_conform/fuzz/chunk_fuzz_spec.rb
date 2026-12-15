@@ -40,6 +40,26 @@ RSpec.describe "PNG chunk boundaries" do
 
   names = %w[basn0g01 basn3p04 basn6a08]
 
+  it "validates a long tail after IEND without rescanning preceding chunks for offsets" do
+    frame = PngConform::Spec::ChunkMutator.frame("tEXt", "a\0b")
+    bytes = png + (frame * 1000)
+    reader = reader_for(PngConform::Readers::FullLoadReader, bytes)
+    records = reader.read.chunks
+    allow(records).to receive(:offset_of).and_call_original
+
+    analysis = PngConform::Services::ValidationOrchestrator.new(reader).validate
+    expect(records).not_to have_received(:offset_of)
+    expect(analysis.chunks.size).to eq(chunks.size + 1000)
+    expect(analysis.chunks.last.offset).to eq(bytes.bytesize - frame.bytesize)
+  end
+
+  it "replays the same framing cases for a seed and varies them across seeds" do
+    idat = chunks.find { |frame| frame.byteslice(4, 4) == "IDAT" }
+    original = framing_cases(idat, seed: 29)
+    expect(framing_cases(idat, seed: 46).sort).not_to eq(original.sort)
+    expect(framing_cases(idat, seed: 29)).to eq(original)
+  end
+
   [PngConform::Readers::FullLoadReader, PngConform::Readers::StreamingReader].each do |klass|
     context klass.to_s do
       names.each do |name|
@@ -50,8 +70,9 @@ RSpec.describe "PNG chunk boundaries" do
           index = frames.index { |frame| frame.byteslice(4, 4) == "IDAT" }
           prefix = signature + frames.take(index).join
           idat = frames.fetch(index)
-          bytes = prefix + idat.byteslice(0, 8 + (idat.unpack1("N") / 2))
-          expect_violation(klass, bytes, :exceeds_data, index, prefix.bytesize)
+          framing_cases(idat, seed: Integer(ENV.fetch("FUZZ_SEED", "29"))).each do |partial|
+            expect_violation(klass, prefix + partial, :exceeds_data, index, prefix.bytesize)
+          end
         end
       end
 

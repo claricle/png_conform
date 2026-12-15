@@ -7,6 +7,16 @@ require_relative "chunk_mutator"
 module PngConform
   module Spec
     module PngFuzz
+      def framing_cases(idat, seed:)
+        length = idat.unpack1("N")
+        # Keep the midpoint regression and replay a sample of known cuts
+        # at the boundaries of the payload and its four CRC bytes.
+        cuts = [8, 9, 7 + length, 8 + length, 9 + length, 10 + length, 11 + length]
+        selected = cuts.sample(3, random: Random.new(seed))
+        selected << (8 + (length / 2))
+        selected.uniq.map { |size| idat.byteslice(0, size) }
+      end
+
       def reader_for(klass, bytes)
         reader = klass.new(StringIO.new(bytes))
         reader.read_signature if reader.respond_to?(:read_signature)

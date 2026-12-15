@@ -61,8 +61,12 @@ module PngConform
                  end
         @png = BinData::PngFile.read(source)
 
-        # Calculate total bytes from chunks
-        @total_bytes_read = @png.chunks.sum { |c| 12 + c.data_length }
+        # BinData otherwise sums all preceding frames for each abs_offset.
+        # Record source positions in the same pass that counts chunk bytes.
+        @png.chunks.each do |chunk|
+          chunk.source_offset = 8 + @total_bytes_read
+          @total_bytes_read += 12 + chunk.data_length
+        end
 
         @png
       end
